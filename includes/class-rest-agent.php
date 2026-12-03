@@ -38,6 +38,8 @@ class Rest_Agent {
 			array( '/agent/canned', 'GET', 'canned', $answer ),
 			array( '/agent/canned', 'POST', 'save_canned', $answer ),
 			array( '/agent/chats/(?P<id>\d+)/reply', 'POST', 'reply', $answer, $id ),
+			array( '/agent/chats/(?P<id>\d+)/upload', 'POST', 'upload', $answer, $id ),
+			array( '/agent/files/(?P<id>\d+)', 'GET', 'file', $answer, $id ),
 			array( '/agent/chats/(?P<id>\d+)/typing', 'POST', 'typing', $answer, $id ),
 			array( '/agent/chats/(?P<id>\d+)/assign', 'POST', 'assign', $answer, $id ),
 			array( '/agent/chats/(?P<id>\d+)/close', 'POST', 'close', $answer, $id ),
@@ -66,11 +68,6 @@ class Rest_Agent {
 	private static function chat( \WP_REST_Request $request ) {
 		$conversation = Store::conversation( (int) $request['id'] );
 		return $conversation ? $conversation : new \WP_Error( 'allc_not_found', __( 'Chat not found.', 'softicon-live-chat' ), array( 'status' => 404 ) );
-	}
-
-	private static function name( $user_id ) {
-		$name = Store::agent_name( $user_id );
-		return '' !== $name ? $name : __( 'An agent', 'softicon-live-chat' );
 	}
 
 	private static function details( $conversation, $after ) {
@@ -209,8 +206,30 @@ class Rest_Agent {
 		if ( '' === $body ) {
 			return new \WP_Error( 'allc_empty', __( 'Please write a message.', 'softicon-live-chat' ), array( 'status' => 400 ) );
 		}
-		$me   = get_current_user_id();
-		$note = rest_sanitize_boolean( $request->get_param( 'note' ) );
+		return self::answer( $conversation, $body, rest_sanitize_boolean( $request->get_param( 'note' ) ) );
+	}
+
+	// a file from the agent to the visitor (never a note)
+	public static function upload( \WP_REST_Request $request ) {
+		$conversation = self::chat( $request );
+		if ( is_wp_error( $conversation ) ) {
+			return $conversation;
+		}
+		$files = $request->get_file_params();
+		$file  = $files['file'] ?? null;
+		$att   = Files::save( $file );
+		if ( is_wp_error( $att ) ) {
+			return $att;
+		}
+		return self::answer( $conversation, Files::label( $file['name'], $att ), false, $att );
+	}
+
+	public static function file( \WP_REST_Request $request ) {
+		return Files::serve( Store::message( (int) $request['id'] ) );
+	}
+
+	private static function answer( $conversation, $body, $note, $attachment = null ) {
+		$me = get_current_user_id();
 
 		if ( ! $note ) {
 			// the first answer takes a waiting chat; an answer to a closed chat opens it again
@@ -224,14 +243,13 @@ class Rest_Agent {
 					)
 				);
 				if ( ! $conversation->agent_id ) {
-					/* translators: %s: agent name */
-					Store::add_message( $conversation->id, 'system', sprintf( __( '%s joined the chat.', 'softicon-live-chat' ), self::name( $me ) ) );
+					Store::add_event( $conversation->id, 'joined', $me );
 				}
 			}
 			Presence::clear_typing( $conversation->id, 'agent' );
 		}
 
-		$message = Store::add_message( $conversation->id, $note ? 'note' : 'agent', $body, $me );
+		$message = Store::add_message( $conversation->id, $note ? 'note' : 'agent', $body, $me, $attachment );
 		Store::update( $conversation->id, array( 'agent_seen' => $message->id ) );
 		if ( ! $note ) {
 			Notify::agent_reply( Store::conversation( $conversation->id ), $message );
@@ -264,12 +282,11 @@ class Rest_Agent {
 				'closed_at' => null,
 			)
 		);
-		$text = $target === $me
-			/* translators: %s: agent name */
-			? sprintf( __( '%s joined the chat.', 'softicon-live-chat' ), self::name( $me ) )
-			/* translators: 1: agent name, 2: other agent name */
-			: sprintf( __( '%1$s transferred the chat to %2$s.', 'softicon-live-chat' ), self::name( $me ), self::name( $target ) );
-		Store::add_message( $conversation->id, 'system', $text );
+		if ( $target === $me ) {
+			Store::add_event( $conversation->id, 'joined', $me );
+		} else {
+			Store::add_event( $conversation->id, 'transferred', $me, $target );
+		}
 		return array( 'ok' => true );
 	}
 
@@ -286,8 +303,7 @@ class Rest_Agent {
 					'closed_at' => Store::now(),
 				)
 			);
-			/* translators: %s: agent name */
-			Store::add_message( $conversation->id, 'system', sprintf( __( '%s ended the chat.', 'softicon-live-chat' ), self::name( get_current_user_id() ) ) );
+			Store::add_event( $conversation->id, 'agent_ended', get_current_user_id() );
 		}
 		return array( 'ok' => true );
 	}

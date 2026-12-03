@@ -94,8 +94,13 @@ class Notify {
 			return;
 		}
 		$conversation->notified = 1;
-		$first                  = Store::messages( $conversation->id );
-		$first                  = $first ? $first[0]->body : '';
+		$first                  = '';
+		foreach ( Store::messages( $conversation->id ) as $message ) {
+			if ( 'visitor' === $message->type ) {
+				$first = Store::plain( $message );
+				break;
+			}
+		}
 		self::mail_new( $conversation, $first, false );
 	}
 
@@ -129,7 +134,7 @@ class Notify {
 		Store::update( $conversation->id, array( 'visitor_emailed_at' => Store::now() ) );
 		/* translators: %s: site name */
 		$subject = sprintf( __( 'New reply from %s', 'softicon-live-chat' ), self::site() );
-		$body    = Store::agent_name( $message->user_id ) . ":\n" . $message->body . "\n\n";
+		$body    = Store::agent_name( $message->user_id ) . ":\n" . Store::plain( $message ) . "\n\n";
 		if ( $conversation->current_url ) {
 			/* translators: %s: page address */
 			$body .= sprintf( __( 'Continue the chat: %s', 'softicon-live-chat' ), $conversation->current_url . '#live-chat' ) . "\n";
@@ -147,7 +152,7 @@ class Notify {
 				continue;
 			}
 			$who     = 'agent' === $message->type ? Store::agent_name( $message->user_id ) : ( $conversation->name ? $conversation->name : __( 'You', 'softicon-live-chat' ) );
-			$lines[] = '[' . wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), Store::time( $message->created_at ) ) . '] ' . $who . ":\n" . $message->body;
+			$lines[] = '[' . wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), Store::time( $message->created_at ) ) . '] ' . $who . ":\n" . Store::plain( $message );
 		}
 		/* translators: %s: site name */
 		$subject = sprintf( __( 'Your chat with %s', 'softicon-live-chat' ), self::site() );

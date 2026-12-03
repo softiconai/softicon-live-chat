@@ -85,7 +85,7 @@ class Privacy {
 			$lines = array();
 			foreach ( Store::all_messages( $row->id ) as $message ) {
 				if ( 'visitor' === $message->type || 'agent' === $message->type ) {
-					$lines[] = get_date_from_gmt( $message->created_at, get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ) . ' — ' . ( 'agent' === $message->type ? Store::agent_name( $message->user_id ) : __( 'Visitor', 'softicon-live-chat' ) ) . ': ' . $message->body;
+					$lines[] = get_date_from_gmt( $message->created_at, get_option( 'date_format' ) . ' ' . get_option( 'time_format' ) ) . ' — ' . ( 'agent' === $message->type ? Store::agent_name( $message->user_id ) : __( 'Visitor', 'softicon-live-chat' ) ) . ': ' . Store::plain( $message );
 				}
 			}
 			$items[] = array(
@@ -130,7 +130,7 @@ class Privacy {
 		}
 		$text = '<p class="privacy-policy-tutorial">' . esc_html__( 'Suggested text for the live chat on your site. Change it to match your settings.', 'softicon-live-chat' ) . '</p>'
 			. '<strong class="privacy-policy-tutorial">' . esc_html__( 'Suggested text:', 'softicon-live-chat' ) . ' </strong>'
-			. '<p>' . esc_html__( 'When you use the live chat on this website, we store your messages and the details you enter (such as your name, email address and phone number), the pages you viewed on this site before and during the chat, and your browser\'s user agent, so we can answer you. If enabled, we also store your IP address. This data is stored on our own server and is not sent to any third-party chat service.', 'softicon-live-chat' ) . '</p>'
+			. '<p>' . esc_html__( 'When you use the live chat on this website, we store your messages and the details you enter (such as your name, email address and phone number), the pages you viewed on this site before and during the chat, and your browser\'s user agent, so we can answer you. If enabled, we also store your IP address. Images and PDF files you send in the chat are kept on the server of this website, in its uploads folder, under names nobody can guess, and are deleted with the chat. This data is stored on our own server and is not sent to any third-party chat service.', 'softicon-live-chat' ) . '</p>'
 			. '<p>' . esc_html__( 'Your browser keeps the last pages you viewed on this site during your visit in local storage; they are sent to us only if you start a chat, so we can see where you need help. After you start a chat, your browser also keeps a random code for up to 30 days so you can continue the chat on other pages. No cookies are used. If you give your email address, we may send you our replies and, when you ask for it, a copy of the chat by email.', 'softicon-live-chat' ) . '</p>';
 		wp_add_privacy_policy_content( __( 'SoftIcon Live Chat', 'softicon-live-chat' ), wp_kses_post( $text ) );
 	}

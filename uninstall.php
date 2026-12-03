@@ -11,6 +11,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 
 require_once __DIR__ . '/includes/class-store.php';
 require_once __DIR__ . '/includes/class-install.php';
+require_once __DIR__ . '/includes/class-files.php';
 
 function allc_uninstall_site() {
 	global $wpdb;
@@ -19,6 +20,7 @@ function allc_uninstall_site() {
 	if ( empty( $settings['delete_data'] ) ) {
 		return;
 	}
+	ALLC_Live_Chat\Files::delete_all();
 	ALLC_Live_Chat\Store::drop_tables();
 	foreach ( array( 'allc_settings', 'allc_db_version', 'allc_presence', 'allc_canned' ) as $option ) {
 		delete_option( $option );

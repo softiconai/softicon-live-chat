@@ -138,6 +138,16 @@ export default function App() {
 							<Section title={ __( 'Chat button', 'softicon-live-chat' ) }>
 								<Toggle label={ __( 'Show the chat button on the site', 'softicon-live-chat' ) } help={ __( 'When off, the chat still works where you place the Live Chat block or the [softicon_live_chat] shortcode.', 'softicon-live-chat' ) } checked={ s.enabled } onChange={ set( 'enabled' ) } />
 							</Section>
+							<Section
+								title={ __( 'Files', 'softicon-live-chat' ) }
+								help={ sprintf(
+									/* translators: %s: largest file size, like "5 MB" */
+									__( 'JPG, PNG, WebP or PDF, up to %s, at most 20 in one chat and 1,000 from visitors on the whole site (delete old chats, or set a number of days under Privacy & spam, to make room). Files stay in your uploads folder and open only inside the chat. Agents can always send files.', 'softicon-live-chat' ),
+									data.maxUploadText
+								) }
+							>
+								<Toggle label={ __( 'Let visitors send photos and PDF files', 'softicon-live-chat' ) } checked={ s.files } onChange={ set( 'files' ) } />
+							</Section>
 							<Section title={ __( 'When are you online?', 'softicon-live-chat' ) }>
 								<RadioControl
 									selected={ s.availability }

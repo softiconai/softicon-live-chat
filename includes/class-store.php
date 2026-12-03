@@ -58,9 +58,11 @@ class Store {
 		return $wpdb->update( self::table( 'conversations' ), $data, array( 'id' => (int) $id ) );
 	}
 
-	public static function add_message( $conversation_id, $type, $body, $user_id = 0 ) {
+	// $attachment: a file from Files::save(); the body then holds its name
+	public static function add_message( $conversation_id, $type, $body, $user_id = 0, $attachment = null ) {
 		global $wpdb;
-		$now = self::now();
+		$now        = self::now();
+		$attachment = is_array( $attachment ) ? wp_json_encode( $attachment ) : null;
 		$wpdb->insert(
 			self::table( 'messages' ),
 			array(
@@ -68,10 +70,17 @@ class Store {
 				'type'            => $type,
 				'user_id'         => (int) $user_id,
 				'body'            => $body,
+				'attachment'      => $attachment,
 				'created_at'      => $now,
 			)
 		);
 		$id = (int) $wpdb->insert_id;
+		if ( ! $id && $attachment ) {
+			$att = Files::decode( $attachment );
+			if ( $att ) {
+				Files::delete( $att );
+			}
+		}
 		if ( 'note' !== $type ) {
 			$wpdb->query(
 				$wpdb->prepare(
@@ -92,8 +101,57 @@ class Store {
 			'type'            => $type,
 			'user_id'         => (int) $user_id,
 			'body'            => $body,
+			'attachment'      => $attachment,
 			'created_at'      => $now,
 		);
+	}
+
+	public static function message( $id ) {
+		global $wpdb;
+		return $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d', self::table( 'messages' ), $id ) );
+	}
+
+	// a message as plain text, for emails and the export: a file shows as its name
+	public static function plain( $message ) {
+		if ( ! empty( $message->attachment ) ) {
+			/* translators: %s: file name */
+			return sprintf( __( '[File: %s]', 'softicon-live-chat' ), $message->body );
+		}
+		return 'system' === $message->type ? self::system_text( $message->body, $message->user_id ) : (string) $message->body;
+	}
+
+	// a system line is kept as an event code ("allc:joined", "allc:transferred:12") with the agent in user_id, and
+	// becomes text when it is read, in the reader's language (since 1.0.2; older rows hold finished text)
+	public static function add_event( $conversation_id, $event, $user_id = 0, $other = 0 ) {
+		return self::add_message( $conversation_id, 'system', 'allc:' . $event . ( $other ? ':' . (int) $other : '' ), $user_id );
+	}
+
+	public static function system_text( $body, $user_id ) {
+		if ( ! preg_match( '/^allc:([a-z_]+)(?::(\d+))?$/', (string) $body, $m ) ) {
+			return (string) $body;
+		}
+		$name = self::agent_name( $user_id );
+		$name = '' !== $name ? $name : __( 'An agent', 'softicon-live-chat' );
+		switch ( $m[1] ) {
+			case 'joined':
+				/* translators: %s: agent name */
+				return sprintf( __( '%s joined the chat.', 'softicon-live-chat' ), $name );
+			case 'transferred':
+				$other = self::agent_name( $m[2] ?? 0 );
+				$other = '' !== $other ? $other : __( 'An agent', 'softicon-live-chat' );
+				/* translators: 1: agent name, 2: other agent name */
+				return sprintf( __( '%1$s transferred the chat to %2$s.', 'softicon-live-chat' ), $name, $other );
+			case 'agent_ended':
+				/* translators: %s: agent name */
+				return sprintf( __( '%s ended the chat.', 'softicon-live-chat' ), $name );
+			case 'visitor_ended':
+				return __( 'The visitor ended the chat.', 'softicon-live-chat' );
+			case 'rated_good':
+				return __( 'The visitor rated this chat as good.', 'softicon-live-chat' );
+			case 'rated_bad':
+				return __( 'The visitor rated this chat as bad.', 'softicon-live-chat' );
+		}
+		return '';
 	}
 
 	// true when the visitor already sent $max messages within $seconds; reads the conversation's own rows only, writes nothing
@@ -143,11 +201,15 @@ class Store {
 		$out = array(
 			'id'   => (int) $message->id,
 			'type' => $message->type,
-			'body' => $message->body,
+			'body' => 'system' === $message->type ? self::system_text( $message->body, $message->user_id ) : $message->body,
 			'time' => self::time( $message->created_at ),
 		);
 		if ( in_array( $message->type, array( 'agent', 'note' ), true ) ) {
 			$out['name'] = self::agent_name( $message->user_id );
+		}
+		$att = empty( $message->attachment ) ? null : Files::decode( $message->attachment );
+		if ( $att ) {
+			$out['file'] = Files::out( $att );
 		}
 		if ( $for_agent ) {
 			$out['user'] = (int) $message->user_id;
@@ -186,7 +248,7 @@ class Store {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built only from fixed strings and $wpdb->prepare() in where()
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT c.*, m.type AS last_type, m.body AS last_body FROM %i c LEFT JOIN %i m ON m.id = c.last_message_id WHERE {$where} ORDER BY c.updated_at DESC, c.id DESC LIMIT %d OFFSET %d",
+				"SELECT c.*, m.type AS last_type, m.body AS last_body, m.user_id AS last_user, (m.attachment IS NOT NULL) AS last_file FROM %i c LEFT JOIN %i m ON m.id = c.last_message_id WHERE {$where} ORDER BY c.updated_at DESC, c.id DESC LIMIT %d OFFSET %d",
 				$table,
 				self::table( 'messages' ),
 				$per_page,
@@ -210,7 +272,8 @@ class Store {
 				'active'  => self::time( $row->visitor_active_at ),
 				'last'    => null !== $row->last_type ? array(
 					'type' => $row->last_type,
-					'body' => mb_substr( (string) $row->last_body, 0, 120 ),
+					'file' => (bool) $row->last_file,
+					'body' => mb_substr( 'system' === $row->last_type ? self::system_text( $row->last_body, $row->last_user ) : (string) $row->last_body, 0, 120 ),
 				) : null,
 			);
 		}
@@ -245,6 +308,7 @@ class Store {
 
 	public static function delete( $id ) {
 		global $wpdb;
+		self::delete_files( array( (int) $id ) );
 		$wpdb->delete( self::table( 'messages' ), array( 'conversation_id' => (int) $id ) );
 		return (bool) $wpdb->delete( self::table( 'conversations' ), array( 'id' => (int) $id ) );
 	}
@@ -266,11 +330,47 @@ class Store {
 		if ( ! $ids ) {
 			return;
 		}
+		self::delete_files( $ids );
 		$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
 		// phpcs:disable WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d placeholders
 		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE conversation_id IN ($in)", array_merge( array( self::table( 'messages' ) ), $ids ) ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE id IN ($in)", array_merge( array( self::table( 'conversations' ) ), $ids ) ) );
 		// phpcs:enable WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	// visitor files in one chat (an indexed count), or on the whole site: a table scan, so it runs only on uploads
+	// and is kept for 10 minutes (the daily upload counter covers that gap)
+	public static function file_count( $conversation_id = 0 ) {
+		global $wpdb;
+		if ( $conversation_id ) {
+			return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE conversation_id = %d AND type = %s AND attachment IS NOT NULL', self::table( 'messages' ), $conversation_id, 'visitor' ) );
+		}
+		$count = get_transient( 'allc_file_count' );
+		if ( false === $count ) {
+			$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE type = %s AND attachment IS NOT NULL', self::table( 'messages' ), 'visitor' ) );
+			set_transient( 'allc_file_count', $count, 10 * MINUTE_IN_SECONDS );
+		}
+		return (int) $count;
+	}
+
+	// the files of these chats, removed from the uploads folder before their rows go
+	private static function delete_files( array $ids ) {
+		global $wpdb;
+		$ids = array_map( 'intval', $ids );
+		if ( ! $ids ) {
+			return;
+		}
+		delete_transient( 'allc_file_count' );
+		$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		// phpcs:disable WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $in holds only %d placeholders
+		$rows = $wpdb->get_col( $wpdb->prepare( "SELECT attachment FROM %i WHERE attachment IS NOT NULL AND conversation_id IN ($in)", array_merge( array( self::table( 'messages' ) ), $ids ) ) );
+		// phpcs:enable WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		foreach ( $rows as $json ) {
+			$att = Files::decode( $json );
+			if ( $att ) {
+				Files::delete( $att );
+			}
+		}
 	}
 
 	// marks the "new chat" email as sent; true only for the one request that changed it, so it goes once

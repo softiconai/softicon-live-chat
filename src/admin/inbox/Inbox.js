@@ -188,6 +188,20 @@ export default function Inbox() {
 		setChat( ( prev ) => ( prev && prev.id === id ? { ...prev, messages: merge( prev.messages, [ message ] ) } : prev ) );
 	};
 
+	const upload = async ( file ) => {
+		const id = chat.id;
+		const body = new window.FormData();
+		body.append( 'file', file );
+		try {
+			const message = await apiFetch( { path: `${ NS }/agent/chats/${ id }/upload`, method: 'POST', body } );
+			kick( 0 );
+			setChat( ( prev ) => ( prev && prev.id === id ? { ...prev, messages: merge( prev.messages, [ message ] ) } : prev ) );
+		} catch ( e ) {
+			setError( e.message );
+			throw e;
+		}
+	};
+
 	const action = async ( name, body = {} ) => {
 		if ( name === 'delete' ) {
 			await apiFetch( { path: `${ NS }/agent/chats/${ chat.id }`, method: 'DELETE' } ).catch( ( e ) => setError( e.message ) );
@@ -265,7 +279,7 @@ export default function Inbox() {
 					<ChatList view={ view } setView={ setView } search={ search } setSearch={ setSearch } list={ list } counts={ counts } selected={ selected } onSelect={ setSelected } now={ now } />
 					<div className="allcChatCol">
 						{ chat ? (
-							<Chat key={ chat.id } chat={ chat } now={ now } agents={ agents } canned={ canned } onReply={ reply } onAction={ action } onBack={ () => setSelected( 0 ) } />
+							<Chat key={ chat.id } chat={ chat } now={ now } agents={ agents } canned={ canned } onReply={ reply } onUpload={ upload } onAction={ action } onBack={ () => setSelected( 0 ) } />
 						) : (
 							<div className="allcEmpty">
 								{ selected ? (

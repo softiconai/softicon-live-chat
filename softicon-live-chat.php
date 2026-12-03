@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Live Chat – Self-Hosted Chat Widget for Customer Support
  * Description: Live chat that runs on your own WordPress site. Visitors chat from a light widget, you answer from an inbox in wp-admin. No account, no trial, no external servers.
- * Version: 1.0.1
+ * Version: 1.1.0
  * Requires at least: 6.5
  * Requires PHP: 7.4
  * Author: softiconai
@@ -19,12 +19,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ALLC_PLUGIN_VERSION', '1.0.1' );
+define( 'ALLC_PLUGIN_VERSION', '1.1.0' );
 define( 'ALLC_PLUGIN_FILE', __FILE__ );
 define( 'ALLC_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
 define( 'ALLC_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
-foreach ( array( 'settings', 'store', 'install', 'auth', 'presence', 'notify', 'rest-visitor', 'rest-agent', 'widget', 'admin', 'block', 'privacy', 'plugin' ) as $allc_file ) {
+foreach ( array( 'settings', 'store', 'install', 'auth', 'presence', 'notify', 'files', 'rest-visitor', 'rest-agent', 'widget', 'admin', 'block', 'privacy', 'plugin' ) as $allc_file ) {
 	require_once ALLC_PLUGIN_PATH . 'includes/class-' . $allc_file . '.php';
 }
 

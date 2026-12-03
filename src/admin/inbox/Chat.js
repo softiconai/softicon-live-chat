@@ -1,12 +1,91 @@
 import { useState, useRef, useEffect, useLayoutEffect } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { __, sprintf } from '@wordpress/i18n';
-import { Button, CheckboxControl, Dropdown, MenuGroup, MenuItem } from '@wordpress/components';
+import { Button, CheckboxControl, Dashicon, Dropdown, MenuGroup, MenuItem } from '@wordpress/components';
 import { clockTime, fullTime, ago, visitorName, initials, hue } from '../utils';
 
 const data = window.allcData || {};
 const NS = '/softicon-live-chat/v1';
 const URL_RE = /\b((?:https?:\/\/|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]])/gi;
+
+const ATTACH = 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z';
+const FILE_RE = /\.(jpe?g|png|webp|pdf)$/i;
+const TYPES = [ 'image/jpeg', 'image/png', 'image/webp', 'application/pdf' ];
+const sizeText = ( bytes ) => {
+	const mb = bytes >= 1048576;
+	const n = mb ? bytes / 1048576 : Math.max( 1, Math.round( bytes / 1024 ) );
+	try {
+		return new Intl.NumberFormat( data.locale || undefined, { style: 'unit', unit: mb ? 'megabyte' : 'kilobyte', maximumFractionDigits: 1 } ).format( n );
+	} catch ( e ) {
+		return `${ mb ? n.toFixed( 1 ) : n } ${ mb ? 'MB' : 'KB' }`;
+	}
+};
+
+// chat files come only through the REST route (it checks the capability), as blob: URLs kept for the open chat
+// (the Chat component is keyed by the chat, and frees them when another chat opens)
+const fileUrl = ( blobs, id ) => {
+	if ( ! blobs.has( id ) ) {
+		const promise = apiFetch( { path: `${ NS }/agent/files/${ id }`, parse: false } )
+			.then( ( res ) => res.blob() )
+			.then( ( blob ) => {
+				// only the four types the server sends: a proxy's HTML page must never become a blob: URL of this site
+				if ( ! TYPES.includes( blob.type ) ) {
+					throw new Error( 'type' );
+				}
+				return URL.createObjectURL( blob );
+			} );
+		promise.catch( () => blobs.delete( id ) );
+		blobs.set( id, promise );
+	}
+	return blobs.get( id );
+};
+
+function FileView( { m, blobs } ) {
+	const [ url, setUrl ] = useState( '' );
+	const [ failed, setFailed ] = useState( false );
+	const link = useRef();
+	const image = m.file.kind === 'image';
+
+	useEffect( () => {
+		let live = true;
+		if ( image ) {
+			fileUrl( blobs, m.id ).then( ( u ) => live && setUrl( u ) ).catch( () => live && setFailed( true ) );
+		}
+		return () => {
+			live = false;
+		};
+	}, [ m.id, image, blobs ] );
+
+	if ( image ) {
+		const scale = m.file.w && m.file.h ? Math.min( 1, 280 / m.file.w, 280 / m.file.h ) : 0;
+		const size = scale ? { width: Math.round( m.file.w * scale ), height: Math.round( m.file.h * scale ) } : { width: 160, height: 120 };
+		return (
+			<a className="allcFileImg" href={ url || undefined } target="_blank" rel="noopener noreferrer" title={ m.body }>
+				{ url ? <img src={ url } alt={ m.body } { ...size } /> : <span className="allcFileWait" style={ size }>{ failed ? __( 'This file is no longer available.', 'softicon-live-chat' ) : '' }</span> }
+			</a>
+		);
+	}
+	// a PDF is fetched on the first click, then the link downloads it
+	const open = async ( e ) => {
+		if ( url ) {
+			return;
+		}
+		e.preventDefault();
+		try {
+			setUrl( await fileUrl( blobs, m.id ) );
+			window.setTimeout( () => link.current && link.current.click(), 0 );
+		} catch ( ex ) {
+			setFailed( true );
+		}
+	};
+	return (
+		<a ref={ link } className="allcFileDoc" href={ url || '#' } download={ /\.pdf$/i.test( m.body ) ? m.body : 'file.pdf' } onClick={ open }>
+			<Dashicon icon="media-document" />
+			<span className="allcFileName">{ m.body }</span>
+			<span className="allcFileSize">{ failed ? __( 'This file is no longer available.', 'softicon-live-chat' ) : sizeText( m.file.size ) }</span>
+		</a>
+	);
+}
 
 // message text with clickable links; React escapes every text part
 const Text = ( { body } ) => {
@@ -28,7 +107,7 @@ const Text = ( { body } ) => {
 	return <>{ parts }</>;
 };
 
-function Message( { m, seen } ) {
+function Message( { m, seen, blobs } ) {
 	if ( m.type === 'system' ) {
 		return (
 			<div className="allcSys">
@@ -41,8 +120,8 @@ function Message( { m, seen } ) {
 		<div className={ `allcMsg ${ mine ? 'isMine' : 'isTheirs' } ${ m.type === 'note' ? 'isNote' : '' }` }>
 			{ m.type === 'note' && <div className="allcMsgLabel">{ sprintf( /* translators: %s: agent name */ __( 'Note by %s · only agents see this', 'softicon-live-chat' ), m.name || '' ) }</div> }
 			{ m.type === 'agent' && m.user !== data.me && <div className="allcMsgLabel">{ m.name }</div> }
-			<div className="allcBubble" title={ fullTime( m.time ) }>
-				<Text body={ m.body } />
+			<div className={ `allcBubble ${ m.file ? `isFile ${ m.file.kind === 'image' ? 'isImage' : 'isPdf' }` : '' }` } title={ fullTime( m.time ) }>
+				{ m.file ? <FileView m={ m } blobs={ blobs } /> : <Text body={ m.body } /> }
 			</div>
 			<div className="allcMsgTime">
 				{ clockTime( m.time ) }
@@ -52,13 +131,25 @@ function Message( { m, seen } ) {
 	);
 }
 
-export default function Chat( { chat, now, agents, canned, onReply, onAction, onBack } ) {
+export default function Chat( { chat, now, agents, canned, onReply, onUpload, onAction, onBack } ) {
 	const [ text, setText ] = useState( '' );
 	const [ note, setNote ] = useState( false );
 	const [ sending, setSending ] = useState( false );
+	const [ uploading, setUploading ] = useState( false );
+	const [ fileError, setFileError ] = useState( '' );
 	const [ pick, setPick ] = useState( 0 );
 	const scroller = useRef();
 	const input = useRef();
+	const picker = useRef();
+	const blobs = useRef( new Map() ).current;
+
+	useEffect(
+		() => () => {
+			blobs.forEach( ( promise ) => promise.then( ( url ) => URL.revokeObjectURL( url ), () => {} ) );
+			blobs.clear();
+		},
+		[ blobs ]
+	);
 	const stick = useRef( true );
 	const lastTyping = useRef( 0 );
 
@@ -113,6 +204,29 @@ export default function Chat( { chat, now, agents, canned, onReply, onAction, on
 		if ( input.current ) {
 			input.current.focus();
 		}
+	};
+
+	const onFile = async ( e ) => {
+		const file = e.target.files && e.target.files[ 0 ];
+		e.target.value = '';
+		setFileError( '' );
+		if ( ! file ) {
+			return;
+		}
+		if ( ! FILE_RE.test( file.name ) ) {
+			setFileError( __( 'Only JPG, PNG, WebP and PDF files can be sent.', 'softicon-live-chat' ) );
+			return;
+		}
+		if ( file.size > ( data.maxUpload || 0 ) ) {
+			setFileError( sprintf( /* translators: %s: largest file size, like "5 MB" */ __( 'The file is too big. The limit is %s.', 'softicon-live-chat' ), data.maxUploadText ) );
+			return;
+		}
+		setUploading( true );
+		stick.current = true;
+		try {
+			await onUpload( file );
+		} catch ( ex ) {}
+		setUploading( false );
 	};
 
 	const onKeyDown = ( e ) => {
@@ -223,7 +337,7 @@ export default function Chat( { chat, now, agents, canned, onReply, onAction, on
 
 			<div className="allcMessages" ref={ scroller } onScroll={ onScroll } role="log" aria-live="polite">
 				{ messages.map( ( m ) => (
-					<Message key={ m.id } m={ m } seen={ lastAgent && m.id === lastAgent.id && chat.visitorSeen >= m.id } />
+					<Message key={ m.id } m={ m } blobs={ blobs } seen={ lastAgent && m.id === lastAgent.id && chat.visitorSeen >= m.id } />
 				) ) }
 				{ chat.typing && <div className="allcTyping">{ sprintf( /* translators: %s: visitor name */ __( '%s is typing…', 'softicon-live-chat' ), name ) }</div> }
 			</div>
@@ -250,7 +364,28 @@ export default function Chat( { chat, now, agents, canned, onReply, onAction, on
 					placeholder={ note ? __( 'Write a note for other agents…', 'softicon-live-chat' ) : __( 'Write a reply… (type / for saved replies)', 'softicon-live-chat' ) }
 					aria-label={ note ? __( 'Note', 'softicon-live-chat' ) : __( 'Reply', 'softicon-live-chat' ) }
 				/>
+				{ fileError && <p className="allcFileError" role="alert">{ fileError }</p> }
 				<div className="allcComposerBar">
+					<input ref={ picker } type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" hidden onChange={ onFile } />
+					<Button
+						className="allcAttach"
+						icon={
+							<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+								<path d={ ATTACH } fill="currentColor" />
+							</svg>
+						}
+						label={ ( () => {
+							if ( ! data.maxUpload ) {
+								return __( 'Files cannot be uploaded on this site right now (no upload space left).', 'softicon-live-chat' );
+							}
+							return note ? __( 'Files go to the visitor; turn off Private note to send one', 'softicon-live-chat' ) : __( 'Send a photo or PDF', 'softicon-live-chat' );
+						} )() }
+						showTooltip
+						isBusy={ uploading }
+						// aria-disabled, not disabled: the button keeps focus and its tooltip says why
+						aria-disabled={ note || uploading || ! data.maxUpload }
+						onClick={ () => ! note && ! uploading && data.maxUpload && picker.current && picker.current.click() }
+					/>
 					<CheckboxControl __nextHasNoMarginBottom className="allcNoteToggle" label={ __( 'Private note', 'softicon-live-chat' ) } checked={ note } onChange={ setNote } />
 					<span className="allcHint">{ __( 'Enter to send · Shift+Enter for a new line', 'softicon-live-chat' ) }</span>
 					<Button variant="primary" onClick={ send } isBusy={ sending } disabled={ ! text.trim() || sending }>

@@ -4,7 +4,7 @@ Tags: live chat, chat, customer support, support chat, helpdesk
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -40,6 +40,7 @@ There is nothing to sign up for. No account, no API key, no trial that ends, and
 * An optional privacy notice they must accept.
 * When you are away, an offline form: their message reaches your inbox and your email.
 * WhatsApp, Messenger, Telegram, phone and email buttons, shown always or only when you are offline.
+* Photos and PDF files in the chat: a visitor can show you a broken product or an error on screen instead of describing it.
 * Typing indicator, "Seen", links that can be clicked.
 * A rating at the end of the chat, and a copy of the chat by email if they ask.
 * The chat stays open as they move from page to page.
@@ -50,6 +51,7 @@ There is nothing to sign up for. No account, no API key, no trial that ends, and
 * Sound, desktop notifications and a counter in the admin bar when a visitor writes.
 * See the visitor's details, the page they are on, the pages they visited, where they came from and their device.
 * WooCommerce: see a logged-in customer's latest orders next to the chat.
+* Send a photo or a PDF (an invoice, a manual, a price list) to the visitor.
 * Private notes only agents can see.
 * Saved replies: type / and a shortcut to insert a ready answer.
 * Take, transfer, end and reopen chats.
@@ -77,7 +79,7 @@ There is nothing to sign up for. No account, no API key, no trial that ends, and
 = Developers =
 
 * PHP actions: `allc_loaded`, `allc_conversation_started`, `allc_visitor_message`, `allc_agent_message`, `allc_settings_saved`.
-* PHP filters: `allc_widget_config`, `allc_show_widget`, `allc_is_open`, `allc_rate_limit`, `allc_allowed_hosts`, `allc_visitor_ip`, `allc_rest_routes`.
+* PHP filters: `allc_widget_config`, `allc_show_widget`, `allc_is_open`, `allc_rate_limit`, `allc_allowed_hosts`, `allc_visitor_ip`, `allc_rest_routes`, `allc_files_per_chat`, `allc_files_total`.
 
 = Credits =
 
@@ -145,11 +147,21 @@ Yes. Add the **Live Chat** block, or the `[softicon_live_chat]` shortcode in a p
 
 = Does it work with WPML or Polylang? =
 
-The plugin is fully translatable and follows the language of the page. The texts you write in the settings can be translated with WPML String Translation.
+The plugin is fully translatable and follows the language of the page. The texts you write in the settings can be translated with WPML String Translation. For a dropdown field, translate every line and keep the same number of lines in the same order.
+
+= Can visitors send files? =
+
+Yes, JPG, PNG, WebP and PDF files up to 5 MB (less if your server allows less). Each file is checked by its content, not only its name, and stored under a random name in `wp-content/uploads/softicon-live-chat/`. Files open only inside the chat: the visitor sees the files of their own chat, agents see all. Visitors can send up to 20 files in one chat, and the site keeps up to 1,000 visitor files (deleting old chats, or setting a number of days under Privacy & spam, makes room; the filters `allc_files_per_chat` and `allc_files_total` change these numbers). Visitor files can be turned off under Live Chat → Settings → General; on sites updated from 1.0, they start turned off. Agents can always send files.
+
+On Apache and IIS the folder refuses direct visits by itself. On nginx the random names keep the files out of reach; to close the folder completely, add `location ~* ^/wp-content/uploads/(sites/[0-9]+/)?softicon-live-chat/ { deny all; }` to the server block.
+
+On a multisite network the network's "Max upload file size" also applies (1,500 KB unless you changed it), and visitor files count toward the site's upload space.
+
+When a chat is deleted (by hand, by Erase Personal Data or after the days you set), its files are deleted too.
 
 = Where is the data stored? =
 
-In two tables in your WordPress database (`wp_allc_conversations` and `wp_allc_messages`). When you delete the plugin, the data stays unless you turned on **Settings → Privacy & spam → Delete all chats and settings when the plugin is deleted**.
+In two tables in your WordPress database (`wp_allc_conversations` and `wp_allc_messages`), and files sent in a chat in `wp-content/uploads/softicon-live-chat/`. When you delete the plugin, the data stays unless you turned on **Settings → Privacy & spam → Delete all chats and settings when the plugin is deleted**.
 
 == External services ==
 
@@ -172,6 +184,11 @@ The optional WhatsApp, Messenger, Telegram, phone and email buttons are plain li
 
 == Changelog ==
 
+= 1.1.0 =
+* New: visitors and agents can send photos and PDF files in the chat (JPG, PNG, WebP, PDF, up to 5 MB). Visitor files can be turned off in the settings.
+* Fixed: chat events (joined, transferred, ended, rated) are shown in the language of the person reading them, not in the language that was active when they happened.
+* Fixed: on a site translated with WPML or a similar plugin, a dropdown field in the pre-chat form is accepted in every language.
+
 = 1.0.1 =
 * Links to the video tutorials on the Plugins screen, the settings page and the empty inbox.
 * Fixed: the number of waiting chats in the admin bar was taller than the bar.
@@ -180,6 +197,9 @@ The optional WhatsApp, Messenger, Telegram, phone and email buttons are plain li
 * First release.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Photos and PDF files in the chat (for visitors, turn them on under Settings → General), and fixes for multilingual sites.
 
 = 1.0.1 =
 Adds links to the video tutorials.

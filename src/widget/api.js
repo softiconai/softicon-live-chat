@@ -2,22 +2,27 @@ import { store } from './storage';
 
 // The visitor REST routes. No cookie or nonce: the X-ALLC-Client header plus our own token.
 export const createApi = ( rest ) => {
-	const call = async ( path, body ) => {
+	// body: an object goes as JSON, FormData as it is (a file); blob: the answer is a file, not JSON
+	const call = async ( path, body, blob ) => {
 		const headers = { 'X-ALLC-Client': '1' };
 		const token = store.token();
+		const form = body instanceof window.FormData;
 		if ( token ) {
 			headers[ 'X-ALLC-Token' ] = token;
 		}
-		if ( body ) {
+		if ( body && ! form ) {
 			headers[ 'Content-Type' ] = 'application/json';
 		}
 		const res = await fetch( rest + path, {
 			method: body ? 'POST' : 'GET',
 			headers,
-			body: body ? JSON.stringify( body ) : undefined,
+			body: body && ! form ? JSON.stringify( body ) : body,
 			credentials: 'same-origin',
 			cache: 'no-store',
 		} );
+		if ( blob && res.ok ) {
+			return res.blob();
+		}
 		let data = null;
 		try {
 			data = await res.json();
@@ -41,5 +46,12 @@ export const createApi = ( rest ) => {
 		typing: () => call( 'typing', {} ),
 		rate: ( body ) => call( 'rate', body ),
 		end: ( body ) => call( 'end', body ),
+		upload: ( file, after ) => {
+			const data = new window.FormData();
+			data.append( 'file', file );
+			data.append( 'after', String( after ) );
+			return call( 'upload', data );
+		},
+		file: ( id ) => call( 'file', { id }, true ),
 	};
 };

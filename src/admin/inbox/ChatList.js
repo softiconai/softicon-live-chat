@@ -1,4 +1,4 @@
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { SearchControl } from '@wordpress/components';
 import { ago, visitorName, initials, hue } from '../utils';
 
@@ -30,6 +30,10 @@ export default function ChatList( { view, setView, search, setSearch, list, coun
 				{ list.items.map( ( item ) => {
 					const online = now - item.active < 60 && item.status !== 'closed';
 					let snippet = item.last ? item.last.body : '';
+					if ( item.last && item.last.file ) {
+						/* translators: %s: file name */
+						snippet = sprintf( __( 'File: %s', 'softicon-live-chat' ), snippet );
+					}
 					if ( item.last && item.last.type === 'agent' ) {
 						snippet = `${ __( 'You:', 'softicon-live-chat' ) } ${ snippet }`;
 					}

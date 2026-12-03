@@ -404,6 +404,97 @@
 	}
 }
 
+// ---- files ----
+.allcBubble.isImage {
+	padding: 0;
+	overflow: hidden;
+	line-height: 0;
+	background: #f0f0f1;
+
+	.isMine & {
+		background: #f0f0f1;
+	}
+}
+
+.allcFileImg {
+	display: block;
+
+	// the bubble clips anything outside, so the ring is drawn inside
+	&:focus {
+		outline: 0;
+		box-shadow: inset 0 0 0 2px #2271b1;
+	}
+
+	img {
+		display: block;
+		max-width: 100%;
+		height: auto;
+	}
+}
+
+.allcFileWait {
+	display: grid;
+	place-items: center;
+	max-width: 100%;
+	padding: 8px;
+	color: #757575;
+	font-size: 12px;
+	line-height: 1.4;
+	text-align: center;
+}
+
+.allcFileDoc {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: inherit;
+	text-decoration: none;
+	white-space: nowrap;
+
+	.isMine & {
+		color: #fff;
+	}
+
+	&:focus {
+		box-shadow: none;
+		outline: 2px solid currentcolor;
+		outline-offset: 2px;
+	}
+}
+
+.allcFileName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+}
+
+.allcFileSize {
+	flex: none;
+	font-size: 12px;
+	opacity: 0.85;
+}
+
+.allcFileError {
+	margin: 6px 0 0;
+	color: #cc1818;
+	font-size: 12px;
+}
+
+.allcAttach.components-button.has-icon {
+	flex: none;
+	color: #757575;
+
+	svg {
+		transform: rotate(45deg);
+	}
+
+	&[aria-disabled="true"] {
+		opacity: 0.4;
+		cursor: default;
+	}
+}
+
 .allcMsgLabel {
 	margin: 0 4px 2px;
 	color: #757575;

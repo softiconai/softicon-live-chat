@@ -74,6 +74,7 @@ class Settings {
 			'email_replies'    => true,
 			'transcript'       => true,
 			'rating'           => true,
+			'files'            => true,
 			'store_ip'         => false,
 			'retention_days'   => 0,
 			'delete_data'      => false,
@@ -119,7 +120,7 @@ class Settings {
 			return mb_substr( $value, 0, $max );
 		};
 
-		foreach ( array( 'enabled', 'hours_enabled', 'show_agents', 'form_enabled', 'consent', 'email_replies', 'transcript', 'rating', 'store_ip', 'delete_data' ) as $key ) {
+		foreach ( array( 'enabled', 'hours_enabled', 'show_agents', 'form_enabled', 'consent', 'email_replies', 'transcript', 'rating', 'files', 'store_ip', 'delete_data' ) as $key ) {
 			$out[ $key ] = $bool( $key );
 		}
 
@@ -340,6 +341,12 @@ class Settings {
 			'offlineNet'    => __( 'Connection lost. Retrying…', 'softicon-live-chat' ),
 			'invalidEmail'  => __( 'Please enter a valid email address.', 'softicon-live-chat' ),
 			'orReach'       => __( 'Or reach us on', 'softicon-live-chat' ),
+			'attach'        => __( 'Send a photo or PDF', 'softicon-live-chat' ),
+			'fileType'      => __( 'Only JPG, PNG, WebP and PDF files can be sent.', 'softicon-live-chat' ),
+			/* translators: %s: largest file size, like "5 MB" */
+			'fileSize'      => sprintf( __( 'The file is too big. The limit is %s.', 'softicon-live-chat' ), size_format( Files::max_size() ) ),
+			'fileOpen'      => __( 'Open file', 'softicon-live-chat' ),
+			'fileMissing'   => __( 'This file is no longer available.', 'softicon-live-chat' ),
 			/* translators: %d: number of unread messages */
 			'unread'        => __( 'Open chat, unread messages: %d', 'softicon-live-chat' ),
 			'whatsapp'      => 'WhatsApp',

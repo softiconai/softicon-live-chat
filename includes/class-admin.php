@@ -93,7 +93,17 @@ class Admin {
 
 		if ( ( self::$hooks['inbox'] ?? '' ) === $hook ) {
 			// the walkthrough's inbox chapter starts at 2:00
-			self::app( 'inbox', array_merge( $common, array( 'videoUrl' => self::VIDEO_WALKTHROUGH . '&t=120s' ) ) );
+			self::app(
+				'inbox',
+				array_merge(
+					$common,
+					array(
+						'videoUrl'  => self::VIDEO_WALKTHROUGH . '&t=120s',
+						'maxUpload'     => Files::max_size(),
+						'maxUploadText' => size_format( Files::max_size() ),
+					)
+				)
+			);
 		} elseif ( ( self::$hooks['settings'] ?? '' ) === $hook && current_user_can( 'allc_manage' ) ) {
 			wp_enqueue_media();
 			self::app(
@@ -106,6 +116,7 @@ class Admin {
 						'defaultTexts' => Settings::default_texts(),
 						'adminEmail'   => get_option( 'admin_email' ),
 						'timezone'     => wp_timezone_string(),
+						'maxUploadText' => size_format( Files::max_size() ),
 					)
 				)
 			);

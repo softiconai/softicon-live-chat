@@ -33,6 +33,7 @@ export const previewConfig = ( s, logo ) => {
 		channelsMode: s.channels_mode,
 		rating: s.rating,
 		transcript: s.transcript,
+		files: s.files ? 1 : 0,
 		locale: data.locale,
 		texts: {
 			...data.texts,

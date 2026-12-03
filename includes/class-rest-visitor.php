@@ -80,6 +80,14 @@ class Rest_Visitor {
 				'transcript' => $bool,
 			),
 			'end'    => $after,
+			// files (since 1.1.0): multipart upload, and POST for the download too, so no CDN keeps a copy
+			'upload' => $after,
+			'file'   => array(
+				'id' => array(
+					'type'     => 'integer',
+					'required' => true,
+				),
+			),
 		);
 		foreach ( $args as $route => $route_args ) {
 			register_rest_route(
@@ -222,8 +230,18 @@ class Rest_Visitor {
 					$value = rest_sanitize_boolean( $raw ) ? __( 'Yes', 'softicon-live-chat' ) : '';
 					break;
 				case 'select':
-					$options = array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', $field['options'] ) ) );
-					$value   = in_array( $raw, $options, true ) ? $raw : '';
+					$options = array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', $field['options'] ) ) ) );
+					// since 1.0.2 the widget sends { t: text, i: place }; the text wins, so options reordered under a cached
+					// page still match, and the place is used only when the text is not ours (a page translated by WPML).
+					// A page cached with the 1.0.1 script sends the text alone.
+					$sent  = isset( $values[ $field['id'] ] ) && is_array( $values[ $field['id'] ] ) ? $values[ $field['id'] ] : array();
+					$text  = isset( $sent['t'] ) && is_scalar( $sent['t'] ) ? trim( (string) $sent['t'] ) : $raw;
+					$index = isset( $sent['i'] ) && is_int( $sent['i'] ) ? $sent['i'] : -1;
+					if ( in_array( $text, $options, true ) ) {
+						$value = $text;
+					} else {
+						$value = $options[ $index ] ?? '';
+					}
 					break;
 				default:
 					$value = mb_substr( sanitize_text_field( $raw ), 0, 191 );
@@ -335,9 +353,9 @@ class Rest_Visitor {
 		return self::no_store( self::conversation_out( $conversation, absint( $request->get_param( 'after' ) ) ) );
 	}
 
-	public static function send( \WP_REST_Request $request ) {
-		$conversation = Auth::conversation( $request );
-		$max          = (int) apply_filters( 'allc_rate_limit', 20, 'send' );
+	// null when the visitor may send now, else the error
+	private static function refuse( $conversation ) {
+		$max = (int) apply_filters( 'allc_rate_limit', 20, 'send' );
 		// per chat first (no write), then a day cap per chat, then all chats of one IP together (generous, for shared IPs)
 		if ( ( $max > 0 && Store::flooding( $conversation->id, $max, MINUTE_IN_SECONDS ) ) || Store::flooding( $conversation->id, 500, DAY_IN_SECONDS ) || ! Auth::rate( 'send_ip', 60, MINUTE_IN_SECONDS ) ) {
 			return Auth::limited();
@@ -345,10 +363,59 @@ class Rest_Visitor {
 		if ( Auth::blocked( $conversation->email ) ) {
 			return self::error( 'allc_blocked', __( 'Sorry, you cannot send messages.', 'softicon-live-chat' ), 403 );
 		}
+		return null;
+	}
+
+	public static function send( \WP_REST_Request $request ) {
+		$conversation = Auth::conversation( $request );
+		$refused      = self::refuse( $conversation );
+		if ( $refused ) {
+			return $refused;
+		}
 		$body = self::body( $request->get_param( 'message' ) );
 		if ( '' === $body ) {
 			return self::error( 'allc_empty', __( 'Please write a message.', 'softicon-live-chat' ) );
 		}
+		self::add_visitor_message( $conversation, $body );
+		return self::no_store( self::conversation_out( Store::conversation( $conversation->id ), absint( $request->get_param( 'after' ) ) ) );
+	}
+
+	public static function upload( \WP_REST_Request $request ) {
+		$conversation = Auth::conversation( $request );
+		if ( ! Files::enabled() ) {
+			return self::error( 'allc_files_off', __( 'Sending files is turned off.', 'softicon-live-chat' ), 403 );
+		}
+		$refused = self::refuse( $conversation );
+		if ( $refused ) {
+			return $refused;
+		}
+		// files fill the disk: hard limits from the database (per chat, and visitor files kept on the site), then
+		// counters per IP and for the whole site
+		if ( Store::file_count( $conversation->id ) >= Files::per_chat() || Store::file_count() >= Files::total()
+			|| ! Auth::rate( 'upload', 20, HOUR_IN_SECONDS ) || ! Auth::rate( 'upload_site', 200, DAY_IN_SECONDS, false ) ) {
+			return self::error( 'allc_rate', __( 'No more files can be sent right now. Please write your message instead.', 'softicon-live-chat' ), 429 );
+		}
+		$files = $request->get_file_params();
+		$file  = $files['file'] ?? null;
+		$att   = Files::save( $file );
+		if ( is_wp_error( $att ) ) {
+			return $att;
+		}
+		self::add_visitor_message( $conversation, Files::label( $file['name'], $att ), $att );
+		return self::no_store( self::conversation_out( Store::conversation( $conversation->id ), absint( $request->get_param( 'after' ) ) ) );
+	}
+
+	// the file of a message in the visitor's own chat; never a note
+	public static function file( \WP_REST_Request $request ) {
+		$conversation = Auth::conversation( $request );
+		$message      = Store::message( absint( $request->get_param( 'id' ) ) );
+		if ( ! $message || (int) $message->conversation_id !== (int) $conversation->id || ! in_array( $message->type, array( 'visitor', 'agent' ), true ) ) {
+			return self::error( 'allc_file_missing', __( 'This file is no longer available.', 'softicon-live-chat' ), 404 );
+		}
+		return Files::serve( $message );
+	}
+
+	private static function add_visitor_message( $conversation, $body, $attachment = null ) {
 		$update = array( 'visitor_active_at' => Store::now() );
 		if ( 'closed' === $conversation->status ) {
 			$update['status']    = $conversation->agent_id ? 'open' : 'waiting';
@@ -360,13 +427,12 @@ class Rest_Visitor {
 		}
 		Store::update( $conversation->id, $update );
 		Presence::clear_typing( $conversation->id, 'visitor' );
-		Store::add_message( $conversation->id, 'visitor', $body );
+		Store::add_message( $conversation->id, 'visitor', $body, 0, $attachment );
 		if ( isset( $update['notified'] ) && 'waiting' === $update['status'] ) {
 			Notify::schedule_reminder( $conversation->id );
 		}
-		do_action( 'allc_visitor_message', $conversation, $body );
-
-		return self::no_store( self::conversation_out( Store::conversation( $conversation->id ), absint( $request->get_param( 'after' ) ) ) );
+		// $attachment (since 1.1.0): the file of a file message, else null; $body is then the file name
+		do_action( 'allc_visitor_message', $conversation, $body, $attachment );
 	}
 
 	public static function typing( \WP_REST_Request $request ) {
@@ -388,7 +454,7 @@ class Rest_Visitor {
 					'rating_note' => mb_substr( sanitize_textarea_field( (string) $request->get_param( 'note' ) ), 0, 500 ),
 				)
 			);
-			Store::add_message( $conversation->id, 'system', 1 === $rating ? __( 'The visitor rated this chat as good.', 'softicon-live-chat' ) : __( 'The visitor rated this chat as bad.', 'softicon-live-chat' ) );
+			Store::add_event( $conversation->id, 1 === $rating ? 'rated_good' : 'rated_bad' );
 		}
 		// the email address is not verified, so a copy goes only for a chat an agent answered, once, with a site-wide
 		// cap: otherwise anyone could make the site mail text of their choosing to any address
@@ -411,7 +477,7 @@ class Rest_Visitor {
 					'closed_at' => Store::now(),
 				)
 			);
-			Store::add_message( $conversation->id, 'system', __( 'The visitor ended the chat.', 'softicon-live-chat' ) );
+			Store::add_event( $conversation->id, 'visitor_ended' );
 		}
 		return self::no_store( self::conversation_out( Store::conversation( $conversation->id ), absint( $request->get_param( 'after' ) ) ) );
 	}

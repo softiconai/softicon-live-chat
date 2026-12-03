@@ -150,6 +150,7 @@ class Widget {
 				'autoOpen'     => (int) $s['auto_open'],
 				'rating'       => (bool) $s['rating'],
 				'transcript'   => (bool) $s['transcript'],
+				'files'        => Files::enabled() ? Files::max_size() : 0,
 				'locale'       => str_replace( '_', '-', determine_locale() ),
 				'texts'        => Settings::texts(),
 			)

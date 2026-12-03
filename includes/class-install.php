@@ -7,8 +7,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Install {
 
-	// 2: transcript_at
-	const DB_VERSION = '2';
+	// 2: transcript_at; 3: messages.attachment
+	const DB_VERSION = '3';
 
 	public static function activate( $network_wide = false ) {
 		if ( is_multisite() && $network_wide ) {
@@ -114,11 +114,24 @@ conversation_id bigint(20) unsigned NOT NULL,
 type varchar(10) NOT NULL DEFAULT 'visitor',
 user_id bigint(20) unsigned NOT NULL DEFAULT 0,
 body longtext NOT NULL,
+attachment text NULL,
 created_at datetime NOT NULL,
 PRIMARY KEY  (id),
 KEY conversation (conversation_id,id)
 ) {$collate};"
 		);
+
+		// 1.1.0: on a site updated from 1.0 (saved settings or not, updated while active or not), visitor files
+		// start off and the owner turns them on knowingly; a new site gets the default, on
+		$from = get_option( 'allc_db_version' );
+		if ( $from && version_compare( $from, '3', '<' ) ) {
+			$saved = get_option( 'allc_settings' );
+			$saved = is_array( $saved ) ? $saved : array();
+			if ( ! array_key_exists( 'files', $saved ) ) {
+				$saved['files'] = false;
+				update_option( 'allc_settings', $saved, true );
+			}
+		}
 
 		update_option( 'allc_db_version', self::DB_VERSION, true );
 

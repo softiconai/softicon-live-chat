@@ -12,6 +12,21 @@ const RETRY = 10000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not(.allc_hp), select:not([disabled]), textarea:not([disabled])';
 const isPhone = () => window.matchMedia( '(max-width: 480px)' ).matches;
+// files (Material Icons "attach_file" and "description"); the server checks the content again
+const ATTACH = 'M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z';
+const DOC = 'M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z';
+const ACCEPT = '.jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf';
+const FILE_RE = /\.(jpe?g|png|webp|pdf)$/i;
+const TYPES = [ 'image/jpeg', 'image/png', 'image/webp', 'application/pdf' ];
+const sizeText = ( bytes, locale ) => {
+	const mb = bytes >= 1048576;
+	const n = mb ? bytes / 1048576 : Math.max( 1, Math.round( bytes / 1024 ) );
+	try {
+		return new Intl.NumberFormat( locale || undefined, { style: 'unit', unit: mb ? 'megabyte' : 'kilobyte', maximumFractionDigits: 1 } ).format( n );
+	} catch ( e ) {
+		return `${ mb ? n.toFixed( 1 ) : n } ${ mb ? 'MB' : 'KB' }`;
+	}
+};
 
 const SAMPLE = ( t ) => [
 	{ id: 1, type: 'visitor', body: 'Hi! Do you ship to Canada?', time: ( Date.now() / 1000 ) - 120 },
@@ -194,6 +209,76 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 		}
 	};
 
+	// ---- files: fetched with the token (an <img src> cannot send it) and shown from a blob: URL ----
+	let blobs = {};
+	const urls = [];
+	// images wait until the panel is open: a closed panel on every page view must not download them
+	const later = [];
+	const fileUrl = ( id ) => {
+		if ( ! blobs[ id ] ) {
+			blobs[ id ] = api.file( id ).then( ( blob ) => {
+				// only the four types the server sends: a proxy's HTML page must never become a blob: URL of this site
+				if ( ! TYPES.includes( blob.type ) ) {
+					throw new Error( 'type' );
+				}
+				const url = URL.createObjectURL( blob );
+				urls.push( url );
+				return url;
+			} );
+			blobs[ id ].catch( () => delete blobs[ id ] );
+		}
+		return blobs[ id ];
+	};
+	const dropFiles = () => {
+		urls.splice( 0 ).forEach( ( url ) => URL.revokeObjectURL( url ) );
+		later.length = 0;
+		blobs = {};
+	};
+	const missing = ( link ) => {
+		link.classList.add( 'allc_fileBroken' );
+		link.appendChild( h( 'span', { class: 'allc_fileMissing' }, t.fileMissing ) );
+	};
+
+	const fileBody = ( m ) => {
+		const f = m.file;
+		if ( f.kind === 'image' ) {
+			// the size it will have, so the log does not jump when it loads
+			const scale = f.w && f.h ? Math.min( 1, 220 / f.w, 240 / f.h ) : 0;
+			const img = h( 'img', { class: 'allc_img', alt: m.body, width: scale ? Math.round( f.w * scale ) : undefined, height: scale ? Math.round( f.h * scale ) : undefined } );
+			const link = h( 'a', { class: 'allc_fileImg', target: '_blank', rel: 'noopener', title: t.fileOpen }, img );
+			if ( m.id && ! preview ) {
+				const load = () => fileUrl( m.id ).then( ( url ) => {
+					img.src = url;
+					link.href = url;
+				} ).catch( () => missing( link ) );
+				if ( st.open ) {
+					load();
+				} else {
+					later.push( load );
+				}
+			}
+			return link;
+		}
+		const size = h( 'span', { class: 'allc_fileSize' }, f.size ? sizeText( f.size, cfg.locale ) : '' );
+		const link = h( 'a', { class: 'allc_fileDoc', href: '#', download: /\.pdf$/i.test( m.body ) ? m.body : 'file.pdf', title: t.fileOpen }, svg( DOC ), h( 'span', { class: 'allc_fileName' }, m.body ), size );
+		link.addEventListener( 'click', ( e ) => {
+			// once loaded the link is a plain download
+			if ( link.getAttribute( 'href' ) !== '#' ) {
+				return;
+			}
+			e.preventDefault();
+			if ( m.id && ! preview ) {
+				fileUrl( m.id ).then( ( url ) => {
+					link.href = url;
+					link.click();
+				} ).catch( () => {
+					size.textContent = t.fileMissing;
+				} );
+			}
+		} );
+		return link;
+	};
+
 	// ---- messages ----
 	const bubble = ( m, extraClass = '' ) => {
 		if ( m.type === 'system' ) {
@@ -204,7 +289,7 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 			'div',
 			{ class: `allc_msg ${ mine ? 'allc_mine' : 'allc_theirs' } ${ extraClass }`, 'data-id': m.id },
 			! mine && m.name ? h( 'div', { class: 'allc_name' }, m.name ) : null,
-			h( 'div', { class: 'allc_bubble' }, linkify( m.body ) ),
+			m.file ? h( 'div', { class: `allc_bubble allc_file allc_file_${ m.file.kind }` }, fileBody( m ) ) : h( 'div', { class: 'allc_bubble' }, linkify( m.body ) ),
 			m.time ? h( 'div', { class: 'allc_time' }, time.format( new Date( m.time * 1000 ) ) ) : null
 		);
 	};
@@ -435,7 +520,7 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 			if ( f.type === 'textarea' ) {
 				input = h( 'textarea', { id, name: f.id, rows: 2 } );
 			} else if ( f.type === 'select' ) {
-				input = h( 'select', { id, name: f.id }, h( 'option', { value: '' }, t.choose ), f.options.map( ( o ) => h( 'option', { value: o }, o ) ) );
+				input = h( 'select', { id, name: f.id }, h( 'option', { value: '' }, t.choose ), f.options.map( ( o, i ) => h( 'option', { value: String( i ) }, o ) ) );
 			} else if ( f.type === 'checkbox' ) {
 				input = h( 'input', { id, name: f.id, type: 'checkbox' } );
 			} else {
@@ -484,7 +569,9 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 				if ( f.type === 'checkbox' ) {
 					value = input.checked ? '1' : '';
 				}
-				values[ f.id ] = value;
+				// a select sends its text and its place: under WPML the text may be translated on the page and not on
+				// the REST request, and then the server goes by the place
+				values[ f.id ] = f.type === 'select' && value ? { t: f.options[ Number( value ) ], i: Number( value ) } : value;
 				input.removeAttribute( 'aria-invalid' );
 				input.removeAttribute( 'aria-describedby' );
 				if ( ! bad && ( ( required && ! value ) || ( f.type === 'email' && value && ! EMAIL_RE.test( value ) ) ) ) {
@@ -533,8 +620,51 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 		const err = errorBox();
 		const input = h( 'textarea', { class: 'allc_input', rows: 1, placeholder: t.placeholder, 'aria-label': t.message, maxlength: 2000 } );
 		const send = h( 'button', { type: 'submit', class: 'allc_send', 'aria-label': t.send }, svg( icons.send ) );
-		const form = h( 'form', { class: 'allc_composer' }, input, send );
+		// a file goes into a chat that exists; before the first message there is none yet
+		const picker = cfg.files && st.conv ? h( 'input', { type: 'file', accept: ACCEPT, hidden: true, tabindex: '-1' } ) : null;
+		const attach = picker ? h( 'button', { type: 'button', class: 'allc_attach', 'aria-label': t.attach, title: t.attach, onclick: () => ! preview && picker.click() }, svg( ATTACH ) ) : null;
+		const form = h( 'form', { class: `allc_composer${ attach ? ' allc_hasAttach' : '' }` }, attach, input, send, picker );
 		const shownAt = Date.now();
+
+		if ( picker ) {
+			picker.addEventListener( 'change', async () => {
+				const file = picker.files && picker.files[ 0 ];
+				picker.value = '';
+				if ( ! file ) {
+					return;
+				}
+				err.hidden = true;
+				if ( ! FILE_RE.test( file.name ) ) {
+					showError( err, t.fileType );
+					return;
+				}
+				if ( file.size > cfg.files ) {
+					showError( err, t.fileSize );
+					return;
+				}
+				attach.disabled = true;
+				const pending = bubble( { id: 0, type: 'visitor', body: `${ file.name } · ${ sizeText( file.size, cfg.locale ) }` }, 'allc_pending' );
+				pending.setAttribute( 'aria-hidden', 'true' );
+				log.insertBefore( pending, typingEl );
+				scrollDown();
+				try {
+					const data = await api.upload( file, st.lastId );
+					pending.remove();
+					apply( data, false );
+					st.delay = FAST;
+					schedule();
+				} catch ( ex ) {
+					pending.remove();
+					showError( err, ex.message );
+				}
+				attach.disabled = false;
+				// back to the button only when focus was lost with it, never away from the message box
+				const active = panel.getRootNode().activeElement;
+				if ( ! active || active === attach ) {
+					attach.focus();
+				}
+			} );
+		}
 
 		const grow = () => {
 			input.style.height = 'auto';
@@ -703,6 +833,7 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 
 	const reset = () => {
 		clearTimeout( st.timer );
+		dropFiles();
 		store.clearToken();
 		st.conv = null;
 		st.messages = [];
@@ -773,6 +904,7 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 	return {
 		open() {
 			st.open = true;
+			later.splice( 0 ).forEach( ( load ) => load() );
 			unlockSound();
 			countUnread( false );
 			if ( ! preview ) {
@@ -801,6 +933,7 @@ export const mountPanel = ( container, { cfg, api, mode = 'floating', onClose, o
 			clearTimeout( st.timer );
 			clearInterval( st.statusTimer );
 			document.removeEventListener( 'visibilitychange', onVisibility );
+			dropFiles();
 			panel.remove();
 		},
 	};
