@@ -18,7 +18,7 @@ Live chat that runs on your own WordPress site. No account, no trial, no monthly
 
 https://www.youtube.com/watch?v=_q6ChHFN0qw
 
-**New to it?** Watch the [4-minute walkthrough](https://www.youtube.com/watch?v=Ut1rL5HBLqM), from installing the plugin to answering your first visitor, or [every setting, explained](https://www.youtube.com/watch?v=VLPyIS-lNDc) in 2 minutes.
+**New to it?** Watch the [4-minute walkthrough](https://www.youtube.com/watch?v=Ut1rL5HBLqM), from installing the plugin to answering your first visitor, or [every setting, explained](https://www.youtube.com/watch?v=VLPyIS-lNDc) in 2 minutes. New in 1.1: [photos and PDF files in the chat](https://www.youtube.com/watch?v=PBIOkQwPxJM) (1:17).
 
 SoftIcon Live Chat adds a chat button to your site. Visitors write to you, and you answer from an inbox in wp-admin. Everything runs on your own WordPress site: the chats are stored in your own database and never pass through another company's servers.
 
@@ -95,7 +95,7 @@ There is nothing to sign up for. No account, no API key, no trial that ends, and
 
 = Is there a video tutorial? =
 
-Yes, two. The [full walkthrough](https://www.youtube.com/watch?v=Ut1rL5HBLqM) (4:06) goes from installing the plugin to answering visitors. Jump to a part:
+Yes, three. The [full walkthrough](https://www.youtube.com/watch?v=Ut1rL5HBLqM) (4:06) goes from installing the plugin to answering visitors. Jump to a part:
 
 * [Settings and the live preview](https://www.youtube.com/watch?v=Ut1rL5HBLqM&t=26s)
 * [The form before the chat](https://www.youtube.com/watch?v=Ut1rL5HBLqM&t=58s)
@@ -107,7 +107,7 @@ Yes, two. The [full walkthrough](https://www.youtube.com/watch?v=Ut1rL5HBLqM) (4
 * [Offline messages answered by email](https://www.youtube.com/watch?v=Ut1rL5HBLqM&t=200s)
 * [The Live Chat block in a page](https://www.youtube.com/watch?v=Ut1rL5HBLqM&t=219s)
 
-[Every setting, explained](https://www.youtube.com/watch?v=VLPyIS-lNDc) (2:21) goes through each settings tab. The Plugins screen, the settings page and the empty inbox link to these videos too.
+[Every setting, explained](https://www.youtube.com/watch?v=VLPyIS-lNDc) (2:21) goes through each settings tab. [Photos and PDF files in the chat](https://www.youtube.com/watch?v=PBIOkQwPxJM) (1:17) shows a visitor sending a photo and an agent sending a PDF back. The Plugins screen, the settings page and the empty inbox link to the first two.
 
 = Do I need an account anywhere? =
 
@@ -151,7 +151,7 @@ The plugin is fully translatable and follows the language of the page. The texts
 
 = Can visitors send files? =
 
-Yes, JPG, PNG, WebP and PDF files up to 5 MB (less if your server allows less). Each file is checked by its content, not only its name, and stored under a random name in `wp-content/uploads/softicon-live-chat/`. Files open only inside the chat: the visitor sees the files of their own chat, agents see all. Visitors can send up to 20 files in one chat, and the site keeps up to 1,000 visitor files (deleting old chats, or setting a number of days under Privacy & spam, makes room; the filters `allc_files_per_chat` and `allc_files_total` change these numbers). Visitor files can be turned off under Live Chat → Settings → General; on sites updated from 1.0, they start turned off. Agents can always send files.
+Yes, JPG, PNG, WebP and PDF files up to 5 MB (less if your server allows less). Each file is checked by its content, not only its name, and stored under a random name in `wp-content/uploads/softicon-live-chat/`. Files open only inside the chat: the visitor sees the files of their own chat, agents see all. Visitors can send up to 20 files in one chat, and the site keeps up to 1,000 visitor files (deleting old chats, or setting a number of days under Privacy & spam, makes room; the filters `allc_files_per_chat` and `allc_files_total` change these numbers). Visitor files can be turned off under Live Chat → Settings → General; on sites updated from 1.0, they start turned off. Agents can always send files. See it in [this 1-minute video](https://www.youtube.com/watch?v=PBIOkQwPxJM).
 
 On Apache and IIS the folder refuses direct visits by itself. On nginx the random names keep the files out of reach; to close the folder completely, add `location ~* ^/wp-content/uploads/(sites/[0-9]+/)?softicon-live-chat/ { deny all; }` to the server block.
 
